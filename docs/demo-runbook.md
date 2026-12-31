@@ -1,75 +1,63 @@
 # Demo runbook
 
-## 1. Prepare the free workspaces
+## 1. Open the Databricks project
 
-1. Create or open Databricks Free Edition. This demo uses Python/Spark, Delta tables, Unity Catalog, and a volume; it does not need Azure Data Factory or an Azure storage account.
-2. In Catalog Explorer, open the `workspace` catalog, `scd2_demo` schema, then the managed volume named `project_files` (these have been created in the connected workspace).
-3. Upload the files in this repository's `data/` folder to that volume. The notebook expects:
+1. Open the notebook linked in the repository README.
+2. The notebook uses these files if they are uploaded to the Unity Catalog volume:
    - `/Volumes/workspace/scd2_demo/project_files/customer_changes.csv`
    - `/Volumes/workspace/scd2_demo/project_files/order_lines.csv`
-4. Create a Snowflake trial account if you do not already have a Snowflake workspace. Snowflake's current free use is trial-credit based, so keep the warehouse small and shut it down after the demo.
-5. Install Power BI Desktop if you want a live report. The warehouse is small and only needs the tiny sample data.
+3. If the files are not uploaded, the notebook uses the same small sample rows stored in `data/`.
 
-If your Databricks catalog, schema, or volume differs, edit the three settings at the top of the notebook.
+## 2. Run the Medallion layers
 
-## 2. Run Databricks Bronze/Silver
+The verified SQL warehouse version is `databricks/02_build_medallion.sql`. Run each statement in order in the Databricks SQL editor. It creates the Bronze, Silver, quarantine, and Gold Delta tables under `workspace.scd2_demo`.
 
-1. Import `databricks/01_bronze_silver.py` as a notebook.
-2. Set the catalog, schema, and volume values at the top of the notebook.
-3. Run all cells.
-4. Confirm the notebook reports 7 valid customer changes, 6 valid order lines, and zero quarantined rows.
-5. In the volume, open `exports/customer_changes/` and `exports/order_lines/`. Download the `part-*.csv` file from each folder. Rename local copies to `silver_customer_changes.csv` and `silver_order_lines.csv` if useful.
+The Python version is `databricks/01_medallion_pipeline.py`. Open it in Databricks and use **Run All** on available interactive serverless compute. It follows the same layer flow and writes CSV exports to the volume.
 
-The notebook overwrites Bronze and Silver from the small sample files each time. This keeps the demo simple and repeatable; it is a full refresh, not an incremental Bronze load.
+Expected checks from the sample:
 
-## 3. Load Snowflake staging tables
+- Bronze: 7 customer events and 6 order lines.
+- Silver: 7 valid customer events and 6 valid order lines.
+- Quarantine: 0 customer rows and 0 order rows.
+- Gold: 7 customer versions, 4 current customers, 4 products, 4 order dates, and 6 fact rows.
+- Gross sales: `$214.50`.
 
-1. Open a Snowflake worksheet and run `snowflake/00_setup.sql`.
-2. Use Snowsight's table load flow to load the Databricks `customer_changes` CSV export into `RETAIL_DEMO.CURATED.STG_CUSTOMER_CHANGES` and the `order_lines` export into `STG_ORDER_LINES`.
-3. Map file fields to the columns in order. The CSV export contains a header row. Keep the complete customer file in staging; the SQL script selects a batch.
-4. If you reload the exported file, clear the staging table first to avoid duplicate source rows. Do not clear `DIM_CUSTOMER` when demonstrating an incremental rerun.
+The repository directories `data/bronze/`, `data/silver/`, and `data/gold/` contain CSV snapshots queried from the actual Databricks tables.
 
-## 4. Apply SCD2 and build the star schema
+## 3. Verify SCD Type 2 and the fact table
 
-1. In `snowflake/01_apply_customer_scd2.sql`, set `BATCH_ID` to `B001` and run the file.
-2. Repeat with `B002`, then `B003`.
-3. Run `snowflake/02_build_dimensions_and_fact.sql`.
-4. Run the checks in `snowflake/03_quality_checks.sql`.
+Run these in the Databricks SQL editor:
 
-Expected results after all three batches:
+```sql
+SELECT customer_id, city, segment, valid_from, valid_to, is_current
+FROM workspace.scd2_demo.gold_dim_customer
+ORDER BY customer_id, valid_from;
 
-- `DIM_CUSTOMER`: 7 versions, 4 current rows.
-- Customers 1001, 1002, and 1003 each have two versions; 1004 has one.
-- `FACT_ORDER_LINE`: 6 rows, 4 distinct orders, gross sales of 214.50.
-- Each fact line resolves to one customer version and one product.
+SELECT order_id, order_ts, customer_id, customer_sk, product_id, gross_sales
+FROM workspace.scd2_demo.gold_fact_order_line
+ORDER BY order_ts, order_line_id;
 
-Try executing B003 a second time to see that the current values do not create a duplicate version. Keep batches in chronological order. Then compare a January order for customer 1001 with a February order: their `CUSTOMER_SK` values should point to different customer versions.
-
-## 5. Alerts and Power BI
-
-1. If Databricks Jobs are available, create a job around the notebook task and set a failure email notification in the job settings. If Free Edition does not show the option, capture the failed-run page and explain the ADF failure branch from the architecture document.
-2. In Power BI Desktop, choose the Snowflake connector and connect to `RETAIL_DEMO.CURATED`. Load the fact and dimension tables, then relate their keys.
-3. Suggested measures:
-
-```DAX
-Gross Sales = SUM(FACT_ORDER_LINE[GROSS_SALES])
-Order Count = DISTINCTCOUNT(FACT_ORDER_LINE[ORDER_ID])
-Average Order Value = DIVIDE([Gross Sales], [Order Count])
-Customer Versions = DISTINCTCOUNT(FACT_ORDER_LINE[CUSTOMER_SK])
+SELECT count(*) AS fact_rows, sum(gross_sales) AS gross_sales
+FROM workspace.scd2_demo.gold_fact_order_line;
 ```
 
-4. Make one overview page for sales trends and one drill-through page for customer version history.
+Compare customer 1001's January and February sales. Its customer surrogate key should differ because the February sale uses the Boston/Premium version.
 
-## 6. Walkthrough outline
+## 4. Build the Power BI page
 
-1. State the business need: historical customer attributes should not be overwritten when the customer moves or changes segment.
-2. Show the architecture and describe which parts run in Databricks and Snowflake.
-3. Inspect source batches, including the two changed customers in B002 and the later 1002 update in B003.
-4. Show Bronze/Silver counts and the quarantine tables.
-5. Run the SCD2 SQL and query the version history.
-6. Show the point-in-time fact join and Power BI report.
-7. Show the Databricks failure notification setting or the ADF alert design, and name the manual CSV handoff as a free-account constraint.
+Connect Power BI Desktop to the Databricks SQL warehouse and load `gold_fact_order_line` and the Gold dimensions. A useful first page has:
 
-## 7. Cost and cleanup
+- Gross Sales, Order Count, and Average Order Value cards.
+- Monthly sales columns and category breakdown.
+- A customer history table with city, segment, and effective dates.
 
-Do not create a scheduled recurring job for this demo. Suspend the Snowflake warehouse when you finish. Review Snowflake trial-credit usage and Azure account usage separately; this walkthrough does not require Azure resources.
+The Power BI report is not included in the current completed run; capture it after building the page.
+
+## 5. Optional Snowflake extension
+
+The SQL files in `snowflake/` are kept for a later manual-load demo. If you use them, load the Silver exports into Snowflake staging, apply the SCD2 batches, and build the fact/dimensions there. That route is separate from the current Databricks Gold flow.
+
+## 6. Orchestration and alerts
+
+ADF orchestration and failure alerts are documented as an overview only. They are not deployed. The Databricks Jobs API submission was rejected by this Free Edition workspace, so the verified run used the SQL warehouse. Keep this limitation visible in the walkthrough; do not describe the ADF or alert branch as live.
+

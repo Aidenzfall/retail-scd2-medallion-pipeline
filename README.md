@@ -1,98 +1,86 @@
-# Retail Customer History Pipeline
+# Retail SCD Type 2 Medallion Pipeline
 
-A portfolio demo starter for ingesting retail customer and order changes, applying data quality rules, keeping customer history with SCD Type 2, and serving a star schema to Power BI.
+A small retail data engineering project that takes customer changes and order lines through Databricks Bronze, Silver, and Gold. The Gold layer keeps customer history with SCD Type 2 and models orders as a fact table for Power BI.
 
-## Project status
+## Current result
 
-- The simplified Databricks notebook, schema, and Unity Catalog volume are set up.
-- Upload the two sample CSVs to the volume and run the notebook to produce Bronze/Silver tables and Snowflake export files.
-- Snowflake SQL and sample data are included; the Snowflake setup and Power BI report still need to be completed in your accounts.
-- ADF orchestration is an overview only. No live ADF pipeline or failure notification is configured in this demo yet.
+The sample pipeline has been run on the Databricks Serverless Starter SQL warehouse. It created the Delta tables and the CSV snapshots in this repository.
 
-## What this project demonstrates
+| Check | Result |
+| --- | ---: |
+| Bronze customer events | 7 |
+| Bronze order lines | 6 |
+| Silver customer events / order lines | 7 / 6 |
+| Quarantined customer / order rows | 0 / 0 |
+| Gold customer versions / current customers | 7 / 4 |
+| Gold products / order dates | 4 / 4 |
+| Gold fact rows / gross sales | 6 / $214.50 |
 
-- A simple Databricks notebook for Bronze and Silver Delta processing.
-- Batch-aware and repeatable ingestion of customer changes and order lines.
-- A Snowflake `DIM_CUSTOMER` with Type 2 history (`VALID_FROM`, `VALID_TO`, `IS_CURRENT`).
-- Snowflake product and date dimensions plus an order-line fact table.
-- Point-in-time fact-to-dimension joins, so each order uses the customer version valid on its order timestamp.
-- A documented failure-alert approach and ADF orchestration design.
+The Jobs API did not start the notebook in this Free Edition workspace, so the successful run used Databricks SQL statements on the SQL warehouse. The simple Python notebook is included for an interactive **Run All** in the workspace.
 
-## Architecture
+## Medallion architecture
 
 ```mermaid
 flowchart LR
-    A[CSV source batches] --> B[Unity Catalog Volume]
-    B --> C[Databricks notebook]
-    C --> D[Bronze Delta]
-    D --> E[Silver Delta + quarantine]
-    E --> F[CSV export]
-    F --> G[Snowflake staging tables]
-    G --> H[DIM_CUSTOMER SCD Type 2]
-    G --> I[DIM_PRODUCT + DIM_DATE]
-    H --> FACT[FACT_ORDER_LINE]
-    I --> FACT
-    FACT --> K[Power BI]
-    JOB[Databricks Job: runnable orchestration] --> C
-    ADF[ADF: overview design only] -. could orchestrate .-> C
+    A[Customer changes and order CSVs] --> V[Unity Catalog volume]
+    V --> B[Databricks Bronze Delta<br/>Raw rows + ingest time]
+    B --> S[Databricks Silver Delta<br/>Cleaned + typed + deduplicated]
+    S --> Q[Quarantine tables]
+    S --> G1[Gold DIM_CUSTOMER<br/>SCD Type 2]
+    S --> G2[Gold DIM_PRODUCT]
+    S --> G3[Gold DIM_DATE]
+    G1 --> F[Gold FACT_ORDER_LINE<br/>Point-in-time customer join]
+    G2 --> F
+    G3 --> F
+    F --> P[Power BI]
+    G1 -. manual optional load .-> SN[Snowflake]
+    ADF[ADF orchestration overview] -. future design .-> B
+    ADF -. failure alert branch .-> AL[Email or webhook]
 ```
 
-The demo uses a manual CSV handoff from Databricks to Snowflake so it can be followed with separate free accounts. A production design could replace that handoff with a governed connector or cloud-storage stage. Azure Data Factory is described as a target orchestration option; it is not required to run this project.
+Databricks owns the live Bronze, Silver, and Gold tables in this demo. Snowflake SQL files remain as an optional manual extension; Snowflake is not part of the current pipeline. ADF and failure alerts are documented design options, not deployed services. Power BI is a planned next step.
 
 ## Repository map
 
 | Path | Purpose |
 | --- | --- |
-| `data/customer_changes.csv` | Three chronological customer batches, including two updates |
-| `data/order_lines.csv` | Sample order-line fact input |
-| `databricks/01_bronze_silver.py` | Databricks notebook source for ingestion, validation, and export |
-| `snowflake/00_setup.sql` | Snowflake database, staging, and dimensional table DDL |
-| `snowflake/01_apply_customer_scd2.sql` | Incremental SCD Type 2 logic, executed one batch at a time |
-| `snowflake/02_build_dimensions_and_fact.sql` | Product/date dimensions and point-in-time order facts |
-| `snowflake/03_quality_checks.sql` | Review queries for history and fact integrity |
-| `docs/architecture-and-orchestration.md` | Medallion design, ADF overview, and alert flow |
-| `docs/demo-runbook.md` | Setup and demo sequence |
-| `docs/linkedin-post.md` | Draft project announcement |
-| `docs/linkedin-publish-checklist.md` | Evidence and screenshot checklist for posting |
-| `docs/references.md` | Public project and learning references |
+| `data/customer_changes.csv`, `data/order_lines.csv` | Source sample files |
+| `data/bronze/` | CSV snapshots read back from the Databricks Bronze tables |
+| `data/silver/` | CSV snapshots read back from the Databricks Silver tables |
+| `data/gold/` | CSV snapshots for the Gold dimensions and fact table |
+| `databricks/01_medallion_pipeline.py` | Simple Databricks notebook; reads volume CSVs or uses the included sample rows |
+| `databricks/02_build_medallion.sql` | SQL version used to create the Databricks Delta layers |
+| `snowflake/` | Optional Snowflake SQL extension, not used in the current run |
+| `docs/architecture-and-orchestration.md` | Layer definitions, SCD2 logic, and ADF overview |
+| `docs/demo-runbook.md` | Run and presentation steps |
+| `docs/linkedin-post.md` | Current LinkedIn post and carousel outline |
+| `docs/linkedin-publish-checklist.md` | Screenshot and publishing checklist |
 
-## Free-account notes
+## Tables created
 
-- Databricks Free Edition is no-cost and uses serverless compute. It has fair-use quotas and feature limits; the notebook avoids Auto Loader, external cloud storage, and classic clusters. Upload the small CSV files to a Unity Catalog volume.
-- Snowflake currently offers trial accounts with free usage credits. It is not a permanent free tier; suspend the warehouse after the demo and monitor the trial balance.
-- Azure free accounts have time-limited credits and selected free service quotas. This project does not need Azure resources to run. The ADF design is an overview only.
-- Power BI Desktop can connect to Snowflake. If a live connection is inconvenient for the portfolio demo, export the Snowflake fact view to CSV and build the report from that file.
-- Availability of Databricks job email notifications depends on the workspace and account settings. If the option is absent, keep the failed run visible and include the alert design in the walkthrough.
+- **Bronze:** `bronze_customer_changes`, `bronze_order_lines`
+- **Silver:** `silver_customer_changes`, `silver_order_lines`, `quarantine_customer_changes`, `quarantine_order_lines`
+- **Gold:** `gold_dim_customer`, `gold_dim_product`, `gold_dim_date`, `gold_fact_order_line`
 
-## Quick start
+The table names are under `workspace.scd2_demo`. The committed CSVs are small, readable snapshots from the actual Databricks tables; they are useful for review and for building a simple Power BI demo.
 
-1. In Databricks, use the `workspace.scd2_demo` schema and managed `project_files` volume.
-2. Upload both files from `data/` to `/Volumes/workspace/scd2_demo/project_files/`.
-3. Import `databricks/01_bronze_silver.py` as a notebook, edit the three settings at the top (`catalog`, `schema`, and `volume`), then run it.
-4. Download the generated CSV part files under the notebook's `exports/` folders. Upload them to the matching Snowflake staging tables using Snowsight.
-5. In Snowflake, run `snowflake/00_setup.sql`, then run `snowflake/01_apply_customer_scd2.sql` for `B001`, `B002`, and `B003` in order.
-6. Run `snowflake/02_build_dimensions_and_fact.sql`, then use the queries in `snowflake/03_quality_checks.sql` to inspect the model.
-7. Connect Power BI to Snowflake and build the report from `FACT_ORDER_LINE` joined to the dimensions.
+## Run it
 
-Detailed steps and expected results are in [`docs/demo-runbook.md`](docs/demo-runbook.md).
+1. Open the [Databricks notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/notebooks/3503194563558075?o=7474654531567302) in the connected workspace. It uses uploaded files from `/Volumes/workspace/scd2_demo/project_files/` when they exist, or its included sample rows otherwise.
+2. For the SQL warehouse route, run the statements in `databricks/02_build_medallion.sql` in order. Each statement is a small table build.
+3. Check counts with the queries in `docs/demo-runbook.md`.
+4. Connect Power BI Desktop to the Databricks SQL warehouse and use `gold_fact_order_line` with the Gold dimensions.
 
-## SCD Type 2 behavior
+The data and report are intentionally small. The notebook overwrites the demo tables on each run; this is a full refresh, not a production incremental ingestion pattern.
 
-`DIM_CUSTOMER` stores one row per customer version. A changed customer event closes the current row at the event timestamp and inserts a new current row. An unchanged event creates no new version. The sample contains only actual changes; apply batches in chronological order, with at most one change per customer in each batch. Re-running the latest batch does not create another version.
+## SCD Type 2
 
-The order fact resolves `CUSTOMER_SK` with `VALID_FROM <= ORDER_TS < VALID_TO`. This is the key historical join that preserves the customer attributes as they were when the order happened.
+Each customer version has `VALID_FROM`, `VALID_TO`, and `IS_CURRENT`. A later customer event closes the earlier version at its effective timestamp. Each order fact joins to the customer version where `VALID_FROM <= ORDER_TS < VALID_TO` (or `VALID_TO` is null for the current version).
 
-## Alerting
+## Limits and next steps
 
-After the notebook runs, you can create a Databricks Job and configure a failure email if that option is available in your Free Edition workspace. The design document shows the ADF failure branch as an overview. This repository does not configure or send notifications yet.
+- The sample run is complete; Power BI report pages are not built yet.
+- ADF orchestration and failure notifications are overview/design only.
+- Snowflake scripts are kept for an optional manual downstream load, outside the current Medallion flow.
+- Next: build a one-page Power BI report, capture screenshots, and show the ADF failure branch as a clearly labeled design overview.
 
-## Inspiration and references
-
-The project format follows common portfolio patterns: a clear business use case, Medallion layers, SCD2 history, fact/dimension modeling, dashboarding, and an architecture walkthrough. See [`docs/references.md`](docs/references.md). The references are for learning and format only; this project uses its own sample data and implementation.
-
-## Next improvements
-
-- Replace CSV handoff with a secured automated Snowflake load.
-- Add schema contracts and a richer quarantine report.
-- Add incremental watermarking and late-arriving event handling.
-- Add CI checks and a deployment bundle after the free-account version is working.

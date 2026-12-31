@@ -1,60 +1,70 @@
 # Architecture and orchestration
 
-## Medallion and warehouse responsibilities
+## Medallion layers
 
-| Stage | Platform | What happens | Main assets |
+| Layer | Platform | Purpose | Tables/files |
 | --- | --- | --- | --- |
-| Source | CSV files | Small, repeatable customer-change batches and order lines | `customer_changes.csv`, `order_lines.csv` |
-| Bronze | Databricks Delta | Preserve source columns and add ingest timestamp | `bronze_customer_changes`, `bronze_order_lines` |
-| Silver | Databricks Delta | Parse types, normalize strings, deduplicate, separate invalid rows | `silver_customer_changes`, `silver_order_lines`, quarantine tables |
-| Warehouse stage | Snowflake | Receive curated CSV files from Databricks | `STG_CUSTOMER_CHANGES`, `STG_ORDER_LINES` |
-| Gold / serving | Snowflake | Apply SCD2, build dimensions and facts, support BI | `DIM_CUSTOMER`, `DIM_PRODUCT`, `DIM_DATE`, `FACT_ORDER_LINE` |
-| BI | Power BI | Report sales and customer history | Snowflake model or exported CSV |
+| Source | CSV | Customer events and retail order lines | `data/customer_changes.csv`, `data/order_lines.csv` |
+| Bronze | Databricks Delta | Keep source fields and add `ingested_at` | `bronze_customer_changes`, `bronze_order_lines` |
+| Silver | Databricks Delta | Normalize text, parse timestamps/numbers, remove duplicate keys, separate bad rows | `silver_customer_changes`, `silver_order_lines`, quarantine tables |
+| Gold | Databricks Delta | Star schema with customer history and point-in-time sales | `gold_dim_customer`, `gold_dim_product`, `gold_dim_date`, `gold_fact_order_line` |
+| BI | Power BI | Sales and customer history reporting | Planned; use Gold tables |
 
-Databricks owns file ingestion and the Bronze/Silver transformations. Snowflake is the SQL warehouse database and owns the serving model. The notebook overwrites the tiny Bronze/Silver sample tables on each run to keep the demo easy to follow. For this free-account exercise, the transfer from Databricks to Snowflake is a manual CSV export/upload.
+All three Medallion layers are in Databricks for this project. The repository also has Snowflake SQL as an optional extension for a later manual load. Snowflake is not used by the current pipeline run.
 
-## SCD Type 2 rules
+## Data flow
 
-`CUSTOMER_ID` is the natural key. A row's tracked attributes are name, city, and segment. The attribute hash detects changes. A changed event expires the current row at its effective timestamp and inserts a new row with an open-ended `VALID_TO`. `SOURCE_EVENT_ID` prevents duplicate inserts, and `CUSTOMER_SK` is deterministic. The sample contains change events only and is applied in chronological order.
+```mermaid
+flowchart LR
+    A[CSV files or sample fallback] --> B[Databricks Bronze]
+    B --> C[Databricks Silver]
+    C --> Q[Quarantine]
+    C --> D[Gold customer SCD2]
+    C --> E[Gold product dimension]
+    C --> F[Gold date dimension]
+    D --> G[Gold order-line fact]
+    E --> G
+    F --> G
+    G --> P[Power BI]
+    ADF[ADF overview] -. possible orchestration .-> B
+    B -. failed run .-> Alert[Email or webhook alert]
+```
 
-The sample has three chronological batches. B001 inserts four customers. B002 changes 1001 and 1003. B003 changes 1002. Apply each batch once in that order. A batch is intentionally limited to at most one event per customer; handling multiple ordered changes for one customer in a single batch is a follow-up enhancement.
+The Python notebook uses the uploaded files under `/Volumes/workspace/scd2_demo/project_files/` when present. For a first run, it uses the same small rows included in this repository. The SQL version in `databricks/02_build_medallion.sql` creates the same sample Delta tables with simple statements.
 
-The fact table grain is one order line. For every order line, the dimension join checks `ORDER_TS >= VALID_FROM AND ORDER_TS < VALID_TO`. The report therefore shows customer attributes as they stood when the sale happened.
+## SCD Type 2 and fact grain
 
-## Runnable orchestration in Databricks
+`CUSTOMER_ID` is the natural key. Every customer event creates a version in `GOLD_DIM_CUSTOMER` with a deterministic `CUSTOMER_SK`, `VALID_FROM`, `VALID_TO`, and `IS_CURRENT`. The next event timestamp for a customer becomes the prior row's `VALID_TO`; the last version remains current.
 
-Create a Databricks Job with one notebook task for `01_bronze_silver.py`. The notebook reads the two files from the volume, overwrites Bronze and Silver tables, writes invalid rows to quarantine tables, then writes Snowflake-ready CSV exports. For the demo, run the notebook manually and inspect the row counts it prints.
+The fact grain is one order line. Its customer join uses `ORDER_TS >= VALID_FROM` and `ORDER_TS < VALID_TO`, with a null `VALID_TO` treated as open ended. That keeps historical customer values on old orders after a later address or segment change.
 
-For a job run, configure a failure notification on the job if the notification control is available in the workspace. Use a personal email that is allowed by the workspace. To show the alert, intentionally point a test run to a missing input path, inspect the failed task, and then restore the path before the successful run. Do not leave the job on a recurring schedule; the demo uses manual runs.
+The sample has three event batches. B001 creates four customers, B002 changes customers 1001 and 1003, and B003 changes customer 1002. The sample contains seven events, six order lines, seven customer versions, four current customers, and $214.50 in gross sales.
+
+## Run state and alerting
+
+The Databricks SQL warehouse successfully created all Bronze, Silver, quarantine, and Gold tables. The connected Free Edition workspace rejected a notebook Jobs API submission because it does not support that task's `Client-1` channel. The Python notebook is available for an interactive run in the workspace; the SQL file is the verified warehouse route.
+
+No recurring job or failure notification is configured. If a supported job is created later, configure its on-failure notification to include the job name, run ID, failed task, batch ID, row counts, and run link. If notifications are unavailable in Free Edition, show the failed run and explain this alert branch in the walkthrough.
 
 ## ADF orchestration overview (design only)
 
-If Azure Data Factory is added later, the target orchestration can look like this:
-
 ```mermaid
 flowchart TD
-    T[Schedule or file-arrival trigger] --> V[Validate batch and parameters]
-    V --> C[Copy source files to lake landing]
-    C --> D[Run Databricks Bronze/Silver notebook]
-    D --> Q{Quality gates passed?}
-    Q -- No --> X[Stop run and write failure details]
-    Q -- Yes --> S[Load Snowflake staging tables]
-    S --> M[Run Snowflake SCD2 and fact SQL]
-    M --> R[Refresh Power BI semantic model]
-    X --> A[Email or webhook alert]
-    M -- Failure --> A
+    T[Schedule or file arrival] --> V[Validate batch and parameters]
+    V --> D[Run Databricks Medallion notebook]
+    D --> Q{Quality gates pass?}
+    Q -- Yes --> P[Refresh Power BI model]
+    Q -- No --> A[Write failure details]
+    D -- Failure --> A
+    A --> E[Email or webhook alert]
 ```
 
-ADF's activity dependencies and failure branch are an architecture explanation, not a deployed resource in this repository. The current no-ADF demo uses Databricks Jobs for the notebook step, then a manual Snowflake load and SQL run.
-
-## Monitoring and alert content
-
-Useful run context for an alert includes pipeline/job name, run ID, batch IDs seen, source and Silver row counts, quarantine counts, failed task, and a link to the run. The starter notebook prints the core counts. A production version would persist those values in a run-audit table and include the audit key in the alert.
+This is a proposed ADF flow, not a deployed Azure Data Factory pipeline. The currently verified execution was manual SQL in Databricks. ADF and automatic alert delivery should be described as future design work in a public post.
 
 ## Power BI report ideas
 
-- Sales by month, category, and customer segment.
-- Order count, gross sales, average order value, and distinct customers.
-- Customer segment mix using the historical version attached to each order.
-- A customer history drill-through table with `VALID_FROM`, `VALID_TO`, and `IS_CURRENT`.
-- A data quality page with source counts, quarantine counts, and missing dimension matches.
+- Gross sales and order count by month, category, and segment.
+- Average order value and distinct customers.
+- Drill-through customer history with `VALID_FROM`, `VALID_TO`, and `IS_CURRENT`.
+- A quality page with Silver row counts, quarantine counts, and unmatched fact keys.
+
