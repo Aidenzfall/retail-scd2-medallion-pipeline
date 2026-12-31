@@ -1,8 +1,10 @@
 # Retail SCD Type 2 Medallion Pipeline
 
-A retail data engineering project that takes customer changes and order lines through Databricks Bronze, Silver, and Gold. The Gold layer keeps customer history with SCD Type 2 and models each order line for reporting in Power BI.
+This project demonstrates a small end-to-end retail data pipeline using Databricks Medallion Architecture. It starts with customer-change and order-line CSV files, processes them through Bronze, Silver, and Gold Delta tables, and prepares a dimensional model for Power BI.
 
-**Current status: Phase 1 complete.** The sample data has been processed in the Databricks SQL warehouse. Bronze, Silver, quarantine, and Gold Delta tables were created, and CSV snapshots from those tables are committed below. The notebook is available for an interactive run. Power BI, ADF orchestration, and automatic failure alerts are planned or documented, not deployed.
+The pipeline preserves source rows in Bronze, validates and types records in Silver, and builds a Gold star schema. The customer dimension uses SCD Type 2 so an order keeps the customer attributes that were true when the order happened. The repository contains the single simplified Databricks notebook, fictional sample inputs, layer snapshots, architecture notes, and a walkthrough.
+
+**Current status: Phase 1 complete.** The sample data was processed in the Databricks SQL warehouse. Bronze, Silver, quarantine, and Gold tables were created, and the resulting CSV snapshots are committed below. The notebook can be run interactively. Power BI, ADF orchestration, and automatic failure alerts are planned or documented, not deployed.
 
 ---
 
