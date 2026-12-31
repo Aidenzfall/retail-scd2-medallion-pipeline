@@ -8,6 +8,7 @@
 | Bronze | Databricks Delta | Keep source fields and add `ingested_at` | `bronze_customer_changes`, `bronze_order_lines` |
 | Silver | Databricks Delta | Normalize text, parse timestamps/numbers, remove duplicate keys, separate bad rows | `silver_customer_changes`, `silver_order_lines`, quarantine tables |
 | Gold | Databricks Delta | Star schema with customer history and point-in-time sales | `gold_dim_customer`, `gold_dim_product`, `gold_dim_date`, `gold_fact_order_line` |
+| Orchestration | Databricks Jobs | Start the single notebook on serverless compute | `Retail_SCD2_Medallion_Pipeline` |
 | BI | Power BI | Sales and customer history reporting | Planned; use Gold tables |
 
 All three Medallion layers are in Databricks for this project. The repository also has Snowflake SQL as an optional extension for a later manual load. Snowflake is not used by the current pipeline run.
@@ -16,7 +17,10 @@ All three Medallion layers are in Databricks for this project. The repository al
 
 ```mermaid
 flowchart LR
-    A[CSV files or sample fallback] --> B[Databricks Bronze]
+    A[CSV files or sample fallback] --> V[Unity Catalog volume]
+    J[Databricks Job<br/>manual Run now] --> N[Single Python notebook]
+    V --> N
+    N --> B[Databricks Bronze]
     B --> C[Databricks Silver]
     C --> Q[Quarantine]
     C --> D[Gold customer SCD2]
@@ -25,12 +29,11 @@ flowchart LR
     D --> G[Gold order-line fact]
     E --> G
     F --> G
-    G --> P[Power BI]
-    ADF[ADF overview] -. possible orchestration .-> B
-    B -. failed run .-> Alert[Email or webhook alert]
+    G --> P[Power BI report]
+    J -. on failure .-> Alert[Databricks email notification]
 ```
 
-The single Python notebook uses the uploaded files under `/Volumes/workspace/scd2_demo/project_files/` when present. For a first run, it uses the same small rows included in this repository.
+The single Python notebook uses the uploaded files under `/Volumes/workspace/scd2_demo/project_files/` when present. For a first run, it uses the same small rows included in this repository. The Databricks Job runs the notebook using serverless compute and is manually triggered; there is no recurring schedule.
 
 ## SCD Type 2 and fact grain
 
@@ -42,24 +45,11 @@ The sample has three event batches. B001 creates four customers, B002 changes cu
 
 ## Run state and alerting
 
-The Databricks SQL warehouse successfully created all Bronze, Silver, quarantine, and Gold tables. The connected Free Edition workspace rejected a notebook Jobs API submission because it does not support that task's `Client-1` channel. The single Python notebook is available for an interactive run in the workspace.
+The saved Databricks Job is `Retail_SCD2_Medallion_Pipeline`. It runs the single workspace notebook at `/Shared/Retail_SCD2_Pipeline/01_Medallion_Pipeline` on Databricks-managed serverless compute. The Job has a manual **Run now** trigger and no recurring schedule.
 
-No recurring job or failure notification is configured. If a supported job is created later, configure its on-failure notification to include the job name, run ID, failed task, batch ID, row counts, and run link. If notifications are unavailable in Free Edition, show the failed run and explain this alert branch in the walkthrough.
+An on-failure email notification is configured in the Job settings. The pipeline has completed a successful run; the notification configuration is present, but delivery has not been tested by intentionally causing a failure. A future improvement could add richer alert context such as the failed task, batch ID, row counts, and run link.
 
-## ADF orchestration overview (design only)
-
-```mermaid
-flowchart TD
-    T[Schedule or file arrival] --> V[Validate batch and parameters]
-    V --> D[Run Databricks Medallion notebook]
-    D --> Q{Quality gates pass?}
-    Q -- Yes --> P[Refresh Power BI model]
-    Q -- No --> A[Write failure details]
-    D -- Failure --> A
-    A --> E[Email or webhook alert]
-```
-
-This is a proposed ADF flow, not a deployed Azure Data Factory pipeline. The currently verified execution was manual SQL in Databricks. ADF and automatic alert delivery should be described as future design work in a public post.
+The Job page is available at [Retail_SCD2_Medallion_Pipeline](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205?o=7474654531567302), and the [latest successful run](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205/runs/1123398999681168?o=7474654531567302) is recorded there. Azure Data Factory is not part of the current implementation.
 
 ## Power BI report ideas
 

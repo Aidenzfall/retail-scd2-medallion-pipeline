@@ -48,8 +48,8 @@ orders_source = spark.read.option("header", True).csv(f"{base}/order_lines.csv")
 # BRONZE: keep the input values and add when they arrived.
 from pyspark.sql.functions import col, trim, to_timestamp, current_timestamp
 
-customers_source.withColumn("ingested_at", current_timestamp()).write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.bronze_customer_changes")
-orders_source.withColumn("ingested_at", current_timestamp()).write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.bronze_order_lines")
+customers_source.withColumn("ingested_at", current_timestamp()).write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.bronze_customer_changes")
+orders_source.withColumn("ingested_at", current_timestamp()).write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.bronze_order_lines")
 
 # COMMAND ----------
 
@@ -72,10 +72,10 @@ orders = orders.withColumn("unit_price", col("unit_price").cast("decimal(12,2)")
 bad_orders = orders.filter(col("order_line_id").isNull() | col("order_ts").isNull() | col("quantity").isNull() | (col("quantity") <= 0) | col("unit_price").isNull() | (col("unit_price") < 0))
 good_orders = orders.filter(col("order_line_id").isNotNull() & col("order_ts").isNotNull() & col("quantity").isNotNull() & (col("quantity") > 0) & col("unit_price").isNotNull() & (col("unit_price") >= 0)).dropDuplicates(["order_line_id"])
 
-good_customers.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.silver_customer_changes")
-good_orders.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.silver_order_lines")
-bad_customers.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.quarantine_customer_changes")
-bad_orders.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.quarantine_order_lines")
+good_customers.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.silver_customer_changes")
+good_orders.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.silver_order_lines")
+bad_customers.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.quarantine_customer_changes")
+bad_orders.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.quarantine_order_lines")
 
 # COMMAND ----------
 
@@ -96,9 +96,9 @@ dim_date = good_orders.select(to_date("order_ts").alias("full_date")).dropDuplic
 dim_date = dim_date.withColumn("date_key", date_format("full_date", "yyyyMMdd").cast("int"))
 dim_date = dim_date.withColumn("year", year("full_date")).withColumn("month", month("full_date")).withColumn("day", dayofmonth("full_date"))
 
-dim_customer.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.gold_dim_customer")
-dim_product.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.gold_dim_product")
-dim_date.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.gold_dim_date")
+dim_customer.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.gold_dim_customer")
+dim_product.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.gold_dim_product")
+dim_date.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.gold_dim_date")
 
 o = good_orders.alias("o")
 c = dim_customer.alias("c")
@@ -108,7 +108,7 @@ fact = o.join(c, (col("o.customer_id") == col("c.customer_id")) & (col("o.order_
 fact = fact.join(p, col("o.product_id") == col("p.product_id"), "left")
 fact = fact.join(d, to_date(col("o.order_ts")) == col("d.full_date"), "left")
 fact = fact.select(col("o.order_line_id"), col("o.order_id"), col("o.order_ts"), col("d.date_key"), col("c.customer_sk"), col("o.customer_id"), col("p.product_sk"), col("o.product_id"), col("o.quantity"), col("o.unit_price"), (col("o.quantity") * col("o.unit_price")).alias("gross_sales"))
-fact.write.format("delta").mode("overwrite").saveAsTable(f"{catalog}.{schema}.gold_fact_order_line")
+fact.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{catalog}.{schema}.gold_fact_order_line")
 
 # COMMAND ----------
 

@@ -4,7 +4,7 @@ This project demonstrates a small end-to-end retail data pipeline using Databric
 
 The pipeline preserves source rows in Bronze, validates and types records in Silver, and builds a Gold star schema. The customer dimension uses SCD Type 2 so an order keeps the customer attributes that were true when the order happened. The repository contains the single simplified Databricks notebook, fictional sample inputs, layer snapshots, architecture notes, and a walkthrough.
 
-**Current status: Phase 1 complete.** The sample data was processed in the Databricks SQL warehouse. Bronze, Silver, quarantine, and Gold tables were created, and the resulting CSV snapshots are committed below. The notebook can be run interactively. Power BI, ADF orchestration, and automatic failure alerts are planned or documented, not deployed.
+**Current status:** The single notebook and saved Databricks Job have both run successfully in Databricks Free Edition. The [latest successful Job run](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205/runs/1123398999681168?o=7474654531567302) is available in the workspace. The job is manually triggered and has an on-failure email notification configured. Bronze, Silver, quarantine, and Gold table snapshots are committed below. The Power BI report is the remaining project deliverable.
 
 ---
 
@@ -43,7 +43,7 @@ Design rules used throughout:
 - **Make each layer easy to inspect.** Bronze keeps the source values; Silver cleans and types them; Gold serves dimensions and facts.
 - **Keep the sample small and repeatable.** The two input files have seven customer events and six order lines.
 - **Preserve the customer state at the time of sale.** The fact uses the customer version valid at `ORDER_TS`.
-- **Keep the demo honest.** The SQL warehouse run is complete. ADF and automated alerts are only an overview, and no Power BI report has been built yet.
+- **Keep the demo honest.** The Databricks Job and failure notification configuration are live. The job has no recurring schedule, the notification email has not been exercised with a failed run, and no Power BI report has been built yet.
 - **Keep credentials out of GitHub.** This project contains no passwords, tokens, or account secrets.
 
 ## 2. Business scenario
@@ -86,6 +86,9 @@ The sample has no intentionally bad records, so both quarantine tables have zero
 ```mermaid
 flowchart LR
     A[Customer changes and order CSVs] --> V[Unity Catalog volume]
+    J[Databricks Job<br/>manual Run now] --> N[One simplified Python notebook]
+    V --> N
+    N --> B
     V --> B[Databricks Bronze Delta<br/>Source values + ingestion time]
     B --> S[Databricks Silver Delta<br/>Typed + cleaned + deduplicated]
     S --> Q[Quarantine tables]
@@ -95,26 +98,25 @@ flowchart LR
     C --> F[Gold FACT_ORDER_LINE<br/>Point-in-time customer join]
     P --> F
     D --> F
-    F --> BI[Power BI]
-    ADF[ADF orchestration overview] -. future design .-> B
-    ADF -. failure branch .-> ALERT[Email or webhook]
+    F --> BI[Power BI report]
+    J -. on failure .-> ALERT[Databricks email notification]
     C -. optional manual load .-> SF[Snowflake extension]
 ```
 
-The active flow is **CSV → Databricks Bronze → Databricks Silver → Databricks Gold → Power BI**. Snowflake is not part of the current flow; the repository keeps Snowflake SQL as an optional manual extension. ADF and pipeline alerts are overview designs only.
+The active flow is **CSV → Databricks Job → one notebook → Bronze → Silver → Gold → Power BI**. The Power BI report is not built yet. Snowflake is not part of the active flow; the repository keeps its SQL as an optional manual extension. ADF is not used in this version.
 
 ## 5. Technology stack
 
 | Technology | Use in this project | Status |
 |---|---|---|
-| Databricks Free Edition | Notebook and SQL warehouse execution | Used |
+| Databricks Free Edition | Serverless notebook execution and a manually triggered Job | Used |
 | Apache Spark / PySpark | Read, clean, type, and transform the sample data | Notebook source included |
 | Delta Lake | Persist Bronze, Silver, quarantine, and Gold tables | Used in Databricks |
 | SQL | Define transformations, SCD2 history, and review results | Used |
 | GitHub | Store source, code, documentation, and CSV layer snapshots | Used: [Aidenzfall/retail-scd2-medallion-pipeline](https://github.com/Aidenzfall/retail-scd2-medallion-pipeline) |
-| Power BI | Planned reporting layer over Gold | Not built yet |
+| Power BI | Reporting layer over Gold | Not built yet |
 | Snowflake | Optional manual downstream extension | SQL files included; not used in current run |
-| Azure Data Factory | Proposed orchestration and failure branch | Overview only; not deployed |
+| Databricks Jobs | Run the single notebook and notify on failure | Configured; manual runs, no schedule |
 
 ## 6. Repository layout
 
@@ -212,17 +214,17 @@ The project does not require an API token, password, or committed connection str
 
 In the connected Databricks workspace, the project schema is `workspace.scd2_demo` and the volume is `project_files`. The notebook creates the schema and volume if needed. You can upload the two source files to the volume manually; the notebook also has a small fallback sample so the first run does not depend on file upload.
 
-No Azure Data Factory resource or Azure storage account is needed for the verified sample. Azure is only discussed in the orchestration overview.
+The project currently uses Databricks Jobs for orchestration. No Azure Data Factory resource is part of this version.
 
 ## 10. How to run Phase 1
 
-1. Open the [single project notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/notebooks/3503194563558075?o=7474654531567302) in the connected workspace.
-2. Review the catalog, schema, and volume settings at the top.
-3. Optionally upload the two files from `data/` to `/Volumes/workspace/scd2_demo/project_files/`.
-4. Attach available interactive serverless compute and choose **Run All**.
-5. Review the Bronze, Silver, quarantine, and Gold counts printed at the end.
+1. Open the [Databricks Job](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205?o=7474654531567302) and choose **Run now**.
+2. To inspect or edit code, open the [single project notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/workspace/Shared/Retail_SCD2_Pipeline/01_Medallion_Pipeline?o=7474654531567302).
+3. Review the catalog, schema, and volume settings at the top of the notebook.
+4. Optionally upload the two files from `data/` to `/Volumes/workspace/scd2_demo/project_files/`.
+5. Review the Bronze, Silver, quarantine, and Gold counts printed at the end of the successful run.
 
-The sample tables were previously created successfully through the Databricks SQL warehouse. The Free Edition workspace rejected a notebook Jobs API submission because it does not support the submitted `Client-1` task channel. Use interactive notebook compute for the single-notebook walkthrough; do not claim that a Databricks Job ran successfully.
+The Job uses Databricks-managed serverless compute and has no recurring schedule. Its on-failure notification is configured in the Job settings. The layer CSV snapshots in this repository are the sample outputs from the successful pipeline run.
 
 ## 11. Sample results
 
@@ -254,7 +256,7 @@ The committed Bronze, Silver, and Gold CSV files are the table rows from this ru
 | A row is missing from Silver | Check the required fields and timestamp/number formats. Review the matching quarantine table. |
 | A fact has a null dimension key | Check for a customer version effective before the order, and confirm that product IDs match Silver orders. |
 | Table is missing | Run the notebook from the first cell; Silver depends on Bronze and Gold depends on Silver. |
-| Jobs API says `Client-1` is unsupported | This Free Edition workspace rejected that Jobs API task channel. Use interactive notebook compute or the SQL warehouse script. |
+| Delta reports a schema mismatch on overwrite | The notebook uses `overwriteSchema` for its output tables so a full refresh replaces an older table schema when source types change. |
 | Gross sales do not equal the sample | Confirm quantity and unit price types, then compare each `quantity * unit_price` in the Gold fact snapshot. |
 
 ## 13. Coding standards
@@ -274,6 +276,22 @@ The committed Bronze, Silver, and Gold CSV files are the table rows from this ru
 | 1 | Sample files, Databricks Bronze/Silver/Gold, SCD2, fact table, CSV snapshots, README/runbook | Complete |
 | 2 | Add invalid sample records and explicit quality-check output | Planned |
 | 3 | Build a Power BI report page over the Gold fact and dimensions | Planned |
-| 4 | Add supported run scheduling and failure notification; explain ADF orchestration | Design overview only |
+| 4 | Create a Databricks Job and configure failure notification | Complete; manual run, no schedule |
 | 5 | Optional manual Snowflake load, then consider incremental/automated loading | Optional |
+
+## 15. How to explain this in an interview
+
+> I built a small retail pipeline in Databricks using Bronze, Silver, and Gold layers. Bronze preserves source rows, Silver parses and validates them, and Gold contains a Type 2 customer dimension, product and date dimensions, and an order-line fact. I tested the historical join by making each order point to the customer version that was valid at order time. The sample has seven customer versions and six fact rows totaling $214.50. A Databricks Job runs the single notebook and is configured to email on failure. The Power BI report is the next deliverable.
+
+Be clear about these tradeoffs:
+
+- The sample is a full refresh and is not a production incremental load.
+- The sample contains no invalid rows, so quarantine behavior is implemented but not demonstrated with rejected input.
+- The Job is manually triggered; no recurring schedule is configured.
+- Failure email configuration is in place, but delivery has not been tested by intentionally failing a run.
+- The Power BI report is not built yet; the optional Snowflake SQL extension is not part of this run.
+
+## License
+
+No license has been added yet. The sample customer and order data is fictional.
 

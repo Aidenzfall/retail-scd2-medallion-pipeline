@@ -10,9 +10,9 @@
 
 ## 2. Run the Medallion layers
 
-Open the single notebook `databricks/01_medallion_pipeline.py` in Databricks and use **Run All** on available interactive serverless compute. It creates the Bronze, Silver, quarantine, and Gold Delta tables under `workspace.scd2_demo`.
+Open the [Databricks Job](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205?o=7474654531567302) and select **Run now**. The Job invokes the single workspace notebook at `/Shared/Retail_SCD2_Pipeline/01_Medallion_Pipeline` using serverless compute. It creates the Bronze, Silver, quarantine, and Gold Delta tables under `workspace.scd2_demo`. The [latest successful run](https://dbc-31ba333a-8dff.cloud.databricks.com/jobs/331105602107205/runs/1123398999681168?o=7474654531567302) is available for review.
 
-The Jobs API run was rejected by this Free Edition workspace because its `Client-1` task channel is unsupported. Use the notebook interactively for a new run. The layer CSVs in the repository are snapshots from the earlier successful SQL warehouse build.
+To edit or run the notebook directly, open the [shared pipeline notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/workspace/Shared/Retail_SCD2_Pipeline/01_Medallion_Pipeline?o=7474654531567302). The layer CSVs in the repository are snapshots of the sample data processed by the pipeline.
 
 Expected checks from the sample:
 
@@ -22,7 +22,7 @@ Expected checks from the sample:
 - Gold: 7 customer versions, 4 current customers, 4 products, 4 order dates, and 6 fact rows.
 - Gross sales: `$214.50`.
 
-The repository directories `data/bronze/`, `data/silver/`, and `data/gold/` contain CSV snapshots queried from the actual Databricks tables.
+The repository directories `data/bronze/`, `data/silver/`, and `data/gold/` contain CSV snapshots queried from the Databricks tables.
 
 ## 3. Verify SCD Type 2 and the fact table
 
@@ -59,5 +59,5 @@ The SQL files in `snowflake/` are kept for a later manual-load demo. If you use 
 
 ## 6. Orchestration and alerts
 
-ADF orchestration and failure alerts are documented as an overview only. They are not deployed. The Databricks Jobs API submission was rejected by this Free Edition workspace, so the verified run used the SQL warehouse. Keep this limitation visible in the walkthrough; do not describe the ADF or alert branch as live.
+The Databricks Job is configured for manual runs and sends an email notification on failure. No recurring schedule is set. The notebook and saved Job have completed successfully; notification delivery has not been tested by intentionally failing a run. Azure Data Factory is not used in this version.
 
