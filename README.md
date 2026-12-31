@@ -1,15 +1,22 @@
 # Retail Customer History Pipeline
 
-An end-to-end portfolio project for ingesting retail customer and order changes, applying data quality rules, keeping customer history with SCD Type 2, and serving a star schema to Power BI.
+A portfolio demo starter for ingesting retail customer and order changes, applying data quality rules, keeping customer history with SCD Type 2, and serving a star schema to Power BI.
+
+## Project status
+
+- The simplified Databricks notebook, schema, and Unity Catalog volume are set up.
+- Upload the two sample CSVs to the volume and run the notebook to produce Bronze/Silver tables and Snowflake export files.
+- Snowflake SQL and sample data are included; the Snowflake setup and Power BI report still need to be completed in your accounts.
+- ADF orchestration is an overview only. No live ADF pipeline or failure notification is configured in this demo yet.
 
 ## What this project demonstrates
 
-- Bronze and Silver processing in Databricks with Delta tables.
+- A simple Databricks notebook for Bronze and Silver Delta processing.
 - Batch-aware and repeatable ingestion of customer changes and order lines.
 - A Snowflake `DIM_CUSTOMER` with Type 2 history (`VALID_FROM`, `VALID_TO`, `IS_CURRENT`).
 - Snowflake product and date dimensions plus an order-line fact table.
 - Point-in-time fact-to-dimension joins, so each order uses the customer version valid on its order timestamp.
-- Pipeline failure notifications and a documented ADF orchestration design.
+- A documented failure-alert approach and ADF orchestration design.
 
 ## Architecture
 
@@ -46,6 +53,7 @@ The demo uses a manual CSV handoff from Databricks to Snowflake so it can be fol
 | `docs/architecture-and-orchestration.md` | Medallion design, ADF overview, and alert flow |
 | `docs/demo-runbook.md` | Setup and demo sequence |
 | `docs/linkedin-post.md` | Draft project announcement |
+| `docs/linkedin-publish-checklist.md` | Evidence and screenshot checklist for posting |
 | `docs/references.md` | Public project and learning references |
 
 ## Free-account notes
@@ -76,7 +84,7 @@ The order fact resolves `CUSTOMER_SK` with `VALID_FROM <= ORDER_TS < VALID_TO`. 
 
 ## Alerting
 
-Use a Databricks Job for the runnable demo. Configure a failure email under the job's notifications if the Free Edition workspace exposes that setting. The design document also shows the ADF failure branch to an email or webhook destination. No notification is sent by this repository itself.
+After the notebook runs, you can create a Databricks Job and configure a failure email if that option is available in your Free Edition workspace. The design document shows the ADF failure branch as an overview. This repository does not configure or send notifications yet.
 
 ## Inspiration and references
 
