@@ -1,4 +1,4 @@
-# Publishing Checklist
+# Checklist
 
 ## Project proof captured
 
