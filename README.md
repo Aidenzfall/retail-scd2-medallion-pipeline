@@ -150,6 +150,8 @@ The active flow is **CSV → Databricks Bronze → Databricks Silver → Databri
 
 The files under `data/bronze`, `data/silver`, and `data/gold` are CSV snapshots queried from the Databricks tables. They make the layer outputs reviewable in GitHub and can be used for a small Power BI demo.
 
+Only `databricks/01_medallion_pipeline.py` is imported as a Databricks notebook. `02_build_medallion.sql` is an optional SQL script in GitHub, not a second notebook.
+
 ## 7. Sample datasets
 
 ### Customer columns
