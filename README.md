@@ -277,18 +277,3 @@ The committed Bronze, Silver, and Gold CSV files are the table rows from this ru
 | 4 | Add supported run scheduling and failure notification; explain ADF orchestration | Design overview only |
 | 5 | Optional manual Snowflake load, then consider incremental/automated loading | Optional |
 
-## 15. How to explain this in an interview
-
-> I built a small retail pipeline in Databricks using Bronze, Silver, and Gold layers. Bronze preserves source rows, Silver parses and validates them, and Gold contains a Type 2 customer dimension, product and date dimensions, and an order-line fact. I tested the historical join by making each order point to the customer version that was valid at order time. The sample has seven customer versions and six fact rows totaling $214.50. The SQL warehouse run is complete; Power BI and ADF automation are the next steps.
-
-Be clear about these tradeoffs:
-
-- The sample is a full refresh and is not a production incremental load.
-- The sample contains no invalid rows, so quarantine behavior is implemented but not demonstrated with rejected input.
-- ADF orchestration and automatic alerts are not deployed.
-- The Free Edition Jobs API submission did not start; the verified execution used the Databricks SQL warehouse.
-
-## License
-
-No license has been added yet. The sample customer and order data is fictional.
-
