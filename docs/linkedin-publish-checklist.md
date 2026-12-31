@@ -1,4 +1,4 @@
-# LinkedIn publishing checklist
+# Checklist
 
 ## Project proof captured
 
