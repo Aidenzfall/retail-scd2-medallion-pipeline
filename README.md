@@ -77,7 +77,7 @@ The pipeline also receives order-line data. The Gold fact table stores one row p
 - Product and date keys are present for the sample orders.
 - The row counts and gross sales total can be reconciled to the source sample.
 
-The sample has no intentionally bad records, so both quarantine tables have zero rows. The SQL file is a compact repeatable build for this sample; the Python notebook contains the duplicate-removal steps.
+The sample has no intentionally bad records, so both quarantine tables have zero rows. Duplicate removal is part of the single Python notebook.
 
 ## 4. Architecture
 
@@ -108,7 +108,7 @@ The active flow is **CSV → Databricks Bronze → Databricks Silver → Databri
 | Databricks Free Edition | Notebook and SQL warehouse execution | Used |
 | Apache Spark / PySpark | Read, clean, type, and transform the sample data | Notebook source included |
 | Delta Lake | Persist Bronze, Silver, quarantine, and Gold tables | Used in Databricks |
-| SQL | Build the Medallion tables and review results | Used; SQL script included |
+| SQL | Define transformations, SCD2 history, and review results | Used |
 | GitHub | Store source, code, documentation, and CSV layer snapshots | Used: [Aidenzfall/retail-scd2-medallion-pipeline](https://github.com/Aidenzfall/retail-scd2-medallion-pipeline) |
 | Power BI | Planned reporting layer over Gold | Not built yet |
 | Snowflake | Optional manual downstream extension | SQL files included; not used in current run |
@@ -134,8 +134,7 @@ The active flow is **CSV → Databricks Bronze → Databricks Silver → Databri
 │       ├── gold_dim_product.csv
 │       └── gold_fact_order_line.csv
 ├── databricks/
-│   ├── 01_medallion_pipeline.py
-│   └── 02_build_medallion.sql
+│   └── 01_medallion_pipeline.py
 ├── docs/
 │   ├── architecture-and-orchestration.md
 │   ├── demo-runbook.md
@@ -150,7 +149,7 @@ The active flow is **CSV → Databricks Bronze → Databricks Silver → Databri
 
 The files under `data/bronze`, `data/silver`, and `data/gold` are CSV snapshots queried from the Databricks tables. They make the layer outputs reviewable in GitHub and can be used for a small Power BI demo.
 
-Only `databricks/01_medallion_pipeline.py` is imported as a Databricks notebook. `02_build_medallion.sql` is an optional SQL script in GitHub, not a second notebook.
+`databricks/01_medallion_pipeline.py` is the single notebook source in the workspace and repository. It contains the complete Bronze, Silver, and Gold flow.
 
 ## 7. Sample datasets
 
@@ -215,22 +214,13 @@ No Azure Data Factory resource or Azure storage account is needed for the verifi
 
 ## 10. How to run Phase 1
 
-### Option A: Databricks notebook
-
-1. Open the [project notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/notebooks/3503194563558075?o=7474654531567302) in the connected workspace.
+1. Open the [single project notebook](https://dbc-31ba333a-8dff.cloud.databricks.com/editor/notebooks/3503194563558075?o=7474654531567302) in the connected workspace.
 2. Review the catalog, schema, and volume settings at the top.
 3. Optionally upload the two files from `data/` to `/Volumes/workspace/scd2_demo/project_files/`.
 4. Attach available interactive serverless compute and choose **Run All**.
 5. Review the Bronze, Silver, quarantine, and Gold counts printed at the end.
 
-### Option B: SQL warehouse
-
-1. Open `databricks/02_build_medallion.sql` in a Databricks SQL editor.
-2. Run statements in order. The SQL script uses the same sample rows as the two source CSVs.
-3. Keep the statements sequential because each layer reads the previous layer's tables.
-4. Run the review queries from [`docs/demo-runbook.md`](docs/demo-runbook.md).
-
-The current Free Edition workspace rejected a notebook Jobs API submission because it does not support the submitted `Client-1` task channel. The SQL warehouse route completed successfully. Use interactive notebook compute or the SQL warehouse route for this demo; do not claim that a Databricks Job ran successfully.
+The sample tables were previously created successfully through the Databricks SQL warehouse. The Free Edition workspace rejected a notebook Jobs API submission because it does not support the submitted `Client-1` task channel. Use interactive notebook compute for the single-notebook walkthrough; do not claim that a Databricks Job ran successfully.
 
 ## 11. Sample results
 
@@ -261,7 +251,7 @@ The committed Bronze, Silver, and Gold CSV files are the table rows from this ru
 | Notebook cannot find an input file | Confirm the filename and volume path. If no file is uploaded, the notebook uses its built-in sample rows. |
 | A row is missing from Silver | Check the required fields and timestamp/number formats. Review the matching quarantine table. |
 | A fact has a null dimension key | Check for a customer version effective before the order, and confirm that product IDs match Silver orders. |
-| Table is missing | Run the SQL statements from top to bottom; Silver depends on Bronze and Gold depends on Silver. |
+| Table is missing | Run the notebook from the first cell; Silver depends on Bronze and Gold depends on Silver. |
 | Jobs API says `Client-1` is unsupported | This Free Edition workspace rejected that Jobs API task channel. Use interactive notebook compute or the SQL warehouse script. |
 | Gross sales do not equal the sample | Confirm quantity and unit price types, then compare each `quantity * unit_price` in the Gold fact snapshot. |
 

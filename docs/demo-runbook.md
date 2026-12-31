@@ -10,9 +10,9 @@
 
 ## 2. Run the Medallion layers
 
-The verified SQL warehouse version is `databricks/02_build_medallion.sql`. Run each statement in order in the Databricks SQL editor. It creates the Bronze, Silver, quarantine, and Gold Delta tables under `workspace.scd2_demo`.
+Open the single notebook `databricks/01_medallion_pipeline.py` in Databricks and use **Run All** on available interactive serverless compute. It creates the Bronze, Silver, quarantine, and Gold Delta tables under `workspace.scd2_demo`.
 
-The Python version is `databricks/01_medallion_pipeline.py`. Open it in Databricks and use **Run All** on available interactive serverless compute. It follows the same layer flow and writes CSV exports to the volume.
+The Jobs API run was rejected by this Free Edition workspace because its `Client-1` task channel is unsupported. Use the notebook interactively for a new run. The layer CSVs in the repository are snapshots from the earlier successful SQL warehouse build.
 
 Expected checks from the sample:
 

@@ -30,7 +30,7 @@ flowchart LR
     B -. failed run .-> Alert[Email or webhook alert]
 ```
 
-The Python notebook uses the uploaded files under `/Volumes/workspace/scd2_demo/project_files/` when present. For a first run, it uses the same small rows included in this repository. The SQL version in `databricks/02_build_medallion.sql` creates the same sample Delta tables with simple statements.
+The single Python notebook uses the uploaded files under `/Volumes/workspace/scd2_demo/project_files/` when present. For a first run, it uses the same small rows included in this repository.
 
 ## SCD Type 2 and fact grain
 
@@ -42,7 +42,7 @@ The sample has three event batches. B001 creates four customers, B002 changes cu
 
 ## Run state and alerting
 
-The Databricks SQL warehouse successfully created all Bronze, Silver, quarantine, and Gold tables. The connected Free Edition workspace rejected a notebook Jobs API submission because it does not support that task's `Client-1` channel. The Python notebook is available for an interactive run in the workspace; the SQL file is the verified warehouse route.
+The Databricks SQL warehouse successfully created all Bronze, Silver, quarantine, and Gold tables. The connected Free Edition workspace rejected a notebook Jobs API submission because it does not support that task's `Client-1` channel. The single Python notebook is available for an interactive run in the workspace.
 
 No recurring job or failure notification is configured. If a supported job is created later, configure its on-failure notification to include the job name, run ID, failed task, batch ID, row counts, and run link. If notifications are unavailable in Free Edition, show the failed run and explain this alert branch in the walkthrough.
 
