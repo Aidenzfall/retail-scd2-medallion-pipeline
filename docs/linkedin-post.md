@@ -1,36 +1,41 @@
 # LinkedIn post draft
 
-I built a small retail data engineering project to practice the Databricks Medallion Architecture and SCD Type 2.
+## Main post
 
-Customer changes and order lines flow through:
+Customer data changes over time. But when a customer moves or changes segment, historical sales reports should still show the details that were true when the order happened.
 
-• **Bronze:** source rows with ingestion timestamps.
-• **Silver:** typed, cleaned, deduplicated rows, with invalid data separated into quarantine tables.
-• **Gold:** a customer history dimension, product and date dimensions, and an order-line fact table.
+That is the problem I explored in my retail data engineering project using Databricks Medallion Architecture and SCD Type 2.
 
-I ran the sample in Databricks and verified 7 customer history versions, 4 current customers, 6 fact rows, and `$214.50` in gross sales. The fact table links each order to the customer version that was valid at the time of purchase.
+The sample pipeline takes customer-change and order-line CSVs through three layers:
 
-The repository includes the notebook, a SQL build script, source files, and Bronze/Silver/Gold CSV snapshots from the Databricks tables:
-https://github.com/Aidenzfall/retail-scd2-medallion-pipeline
+🔹 **Bronze** keeps the incoming rows and adds an ingestion timestamp.  
+🔹 **Silver** trims and types the data, removes duplicate keys, and sends invalid records to quarantine.  
+🔹 **Gold** builds an SCD Type 2 customer dimension, product and date dimensions, and an order-line fact table.
 
-Next, I’m building a Power BI page on top of the Gold tables. ADF orchestration and pipeline failure alerts are documented as a design overview; they are not deployed in this free-account demo.
+For example, customer 1001 starts in Austin in the Standard segment, then changes to Boston and Premium. The January order points to the Austin/Standard history row. A later order points to the Boston/Premium version. That is the key SCD Type 2 behavior: preserve the old version and attach each sale to the version valid at that time.
 
-#DataEngineering #Databricks #MedallionArchitecture #SCDType2 #SQL #PowerBI
+I ran and checked the sample tables in Databricks. The results were **7 customer history versions, 4 current customers, 6 fact rows, and $214.50 in gross sales**. I also added the Bronze, Silver, and Gold CSV snapshots to the repository so the outputs are easy to inspect.
+
+The project has one simplified Databricks notebook. Power BI is my next step. ADF orchestration and failure alerts are documented as design ideas and are not deployed in this demo.
+
+📂 **Project repository:** https://github.com/Aidenzfall/retail-scd2-medallion-pipeline
+
+#DataEngineering #Databricks #MedallionArchitecture #SCDType2 #PySpark #DeltaLake #PowerBI
 
 ## Carousel outline
 
 1. **Cover:** Retail customer history pipeline — Databricks Medallion Architecture.
-2. **Architecture:** Use the README Mermaid flow; label ADF as an overview design.
-3. **SCD Type 2:** Show the two customer 1001 versions and their effective dates from `data/gold/gold_dim_customer.csv`.
-4. **Results:** Show the Bronze, Silver, and Gold row counts and the `$214.50` total.
-5. **Next step:** Power BI report page after it is built.
+2. **Business problem:** Show customer 1001 changing from Austin/Standard to Boston/Premium.
+3. **Architecture:** Bronze → Silver → Gold → Power BI; label ADF as a future overview design.
+4. **Results:** Show the 7 customer versions, 4 current customers, 6 facts, and `$214.50` gross sales.
+5. **What’s next:** Power BI report page, then supported orchestration and alerting options.
 
 ## Screenshot checklist
 
-- Databricks Gold table list or SQL results with the actual counts.
-- Customer 1001 history with both versions and their date boundaries.
-- A simple architecture graphic based on the README.
-- Power BI report after the page is complete.
+- A clean architecture visual based on the README diagram.
+- Gold customer 1001 history with its two effective-date ranges.
+- Databricks SQL results or a table view with the sample metrics.
+- Add a Power BI screenshot after the report page has been built.
 
-Crop out personal account details and workspace identifiers before publishing screenshots.
+Crop out account email addresses, workspace IDs, tokens, and unrelated workspace content before posting.
 
